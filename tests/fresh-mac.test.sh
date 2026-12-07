@@ -3,14 +3,15 @@ set -euo pipefail
 # shellcheck source=tests/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-scratch=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-fresh-mac.XXXXXX")
+tmp=${TMPDIR:-/tmp}
+scratch=$(mktemp -d "${tmp%/}/dotfiles-fresh-mac.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 mkdir -p "$scratch/bin" "$scratch/home/.agents" "$scratch/config"
 export HOME="$scratch/home" XDG_CONFIG_HOME="$scratch/config"
 export TRACE="$scratch/trace"
 
 # Assert the evaluated config, not the syntax used to declare these settings.
-nix eval --json "$ROOT#darwinConfigurations.mac.config" --apply '
+config=$(nix eval --json "$ROOT#darwinConfigurations.mac.config" --apply '
   c: let h = c.home-manager.users.${c.system.primaryUser}.home; in {
     inherit (c.homebrew.onActivation) cleanup;
     touchId = c.security.pam.services.sudo_local.touchIdAuth;
@@ -18,9 +19,11 @@ nix eval --json "$ROOT#darwinConfigurations.mac.config" --apply '
     casks = map (x: x.name) c.homebrew.casks;
     packages = map (x: x.name) h.packages;
     files = builtins.attrNames h.file;
+    pstack = h.file.".pi/agent/skills/pstack".source.drvPath;
     inherit (h) sessionVariables sessionPath;
   }
-' | jq -e '
+')
+jq -e '
   . as $config |
   .cleanup == "zap" and .touchId and
   (["gh", "herdr", "node@24"] - .brews == []) and
@@ -28,12 +31,12 @@ nix eval --json "$ROOT#darwinConfigurations.mac.config" --apply '
     "discord", "kunchenguid/tap/pi-launcher"] - .casks == []) and
   (all(["treehouse-", "no-mistakes-", "topgrade-", "pnpm-"][]; . as $p |
     $config.packages | any(startswith($p)))) and
-  ([".config/herdr/config.toml", ".config/topgrade.toml"] - .files == []) and
-  (.files | index(".config/herdr") | not) and
+  ([".config/herdr/config.toml", ".config/topgrade.toml", ".pi/agent/skills/pstack"] - .files == []) and
+  ([".config/herdr", ".pi/agent/skills", ".agents/skills"] | all(. as $p | $config.files | index($p) | not)) and
   (.sessionVariables.NODE_EXTRA_CA_CERTS == "/etc/ssl/cert.pem") and
   (.sessionPath | any(endswith("/opt/node@24/bin"))) and
   (.sessionPath | any(endswith("/Library/pnpm/bin")))
-' >/dev/null || fail 'evaluated system configuration is missing expected apps, tools or settings'
+' <<<"$config" >/dev/null || fail 'evaluated system configuration is missing expected apps, tools or settings'
 pass 'system packages, Touch ID and cleanup policy are declared'
 
 # Setup should use the login user and user-owned npm/skill/plugin locations.
@@ -59,7 +62,8 @@ assert_contains "$trace" 'npm install --global --ignore-scripts gh-axi chrome-de
 assert_contains "$trace" 'skills add mattpocock/skills --global --yes --agent claude-code codex pi --skill diagnosing-bugs tdd code-review grill-with-docs handoff' 'Matt Pocock skills not installed globally'
 assert_contains "$trace" 'skills add kunchenguid/vision --global --yes --agent claude-code codex pi --skill vision' 'Vision skill missing'
 assert_contains "$trace" 'skills add kunchenguid/kun --global --yes --agent claude-code codex pi --skill kun' 'Kun skill missing'
-assert_contains "$trace" 'claude plugin install pstack@cursor-plugins --scope user' 'pstack not installed for the user'
+assert_contains "$trace" 'claude plugin marketplace add cursor/plugins --scope user' 'Claude pstack marketplace not registered'
+assert_contains "$trace" 'claude plugin install pstack@cursor-plugins --scope user' 'native Claude pstack not installed for the user'
 if DOTFILES_TEST_NODE_MAJOR=22 PATH="$scratch/bin:$PATH" bash "$ROOT/scripts/setup-agent-tools.sh" > /dev/null 2>&1; then
   fail 'wrong Node major was accepted'
 fi
@@ -85,3 +89,47 @@ assert_not_contains "$plan" 'git pull' 'Topgrade would pull repositories'
 assert_not_contains "$plan" '/pi update' 'Topgrade would self-update standalone Pi'
 assert_not_contains "$plan" 'pnpm update -g' 'Topgrade would duplicate the pnpm update without its environment'
 pass 'Topgrade plans global skills and targeted plugin updates without Git pulls'
+
+# Build only the skill subtree and reproduce the Home Manager link in the fake home.
+pstack_drv=$(jq -er '.pstack' <<<"$config")
+pstack=$(nix build --no-link --print-out-paths "$pstack_drv^out")
+agent="$HOME/.pi/agent"
+mkdir -p "$agent/skills" "$scratch/project" "$HOME/.agents/skills/unslop" "$HOME/.agents/skills/tdd"
+ln -s "$pstack" "$agent/skills/pstack"
+for name in unslop tdd; do
+  printf '%s\n' '---' "name: $name" 'description: Pre-existing shared skill.' '---' > "$HOME/.agents/skills/$name/SKILL.md"
+done
+
+pi_bin='/Applications/Pi Launcher.app/Contents/Resources/pi/pi'
+if [[ ! -x "$pi_bin" ]]; then pi_bin=$(command -v pi || true); fi
+if [[ -z "$pi_bin" ]]; then
+  printf 'skip: Pi Launcher and standalone Pi not found for skill discovery and invocation\n'
+  exit 0
+fi
+pi_fixture() (
+  cd "$scratch/project"
+  "$pi_bin" --agent-dir "$agent" --offline --no-approve --no-context-files --no-extensions --no-tools --no-session \
+    --extension "$ROOT/tests/fixtures/pi-pstack-provider.ts" --model pstack-smoke/offline "$@"
+)
+commands=$(pi_fixture --mode rpc <<< '{"type":"get_commands"}')
+jq -es --arg agent "$agent" --arg shared "$HOME/.agents/skills" '
+  [ .[] | select(.command == "get_commands" and .success) | .data.commands[] | select(.source == "skill")
+    | [.name, .sourceInfo.path, .sourceInfo.scope] ] | sort == ([
+      (["pstack-in-your-own-words", "pstack-sharpen", "pstack-unslop", "pstack-why"][] as $name
+        | ["skill:" + $name, $agent + "/skills/pstack/" + $name + "/SKILL.md", "user"]),
+      (["tdd", "unslop"][] as $name | ["skill:" + $name, $shared + "/" + $name + "/SKILL.md", "user"])
+    ] | sort)
+' <<<"$commands" >/dev/null || fail 'Pi did not discover exactly the namespaced pstack and existing shared skills'
+pass 'Pi discovers only the audited pstack skills and keeps existing global skills'
+
+# Check both native skill expansion and completion of a turn without using a live model.
+argument='Make a report about slow CSV imports.'
+pi_fixture --mode json --print "/skill:pstack-sharpen $argument" > "$scratch/sharpen.jsonl"
+jq -es --arg argument "$argument" '
+  [ .[] | select(.type == "message_end") | .message ] as $messages |
+  any($messages[]; .role == "user" and any(.content[];
+    .text | startswith("<skill name=\"pstack-sharpen\"") and
+    contains("I want a deeper version of this task, not a bigger one.") and endswith($argument))) and
+  any($messages[]; .role == "assistant" and .provider == "pstack-smoke" and .stopReason == "stop")
+' "$scratch/sharpen.jsonl" >/dev/null || fail 'Pi did not expand or complete the pstack sharpen turn'
+pass 'Pi expands /skill:pstack-sharpen and completes an offline turn'
