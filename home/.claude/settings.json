@@ -2,16 +2,6 @@
   "hooks": {
     "SessionStart": [
       {
-        "matcher": "^(startup|resume|clear|compact|fork)$",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash '/Users/atharvmotghare/.claude/hooks/herdr-agent-state.sh' session",
-            "timeout": 10
-          }
-        ]
-      },
-      {
         "matcher": "",
         "hooks": [
           {
@@ -47,6 +37,9 @@
     "type": "command",
     "command": "input=$(cat); model=$(echo \"$input\" | jq -r '.model.display_name'); used=$(echo \"$input\" | jq -r '.context_window.used_percentage // empty'); if [ -n \"$used\" ]; then printf \"%s | ctx: %.0f%% used\" \"$model\" \"$used\"; else printf \"%s\" \"$model\"; fi"
   },
+  "enabledPlugins": {
+    "pstack@cursor-plugins": true
+  },
   "extraKnownMarketplaces": {
     "cursor-plugins": {
       "source": {
@@ -55,8 +48,5 @@
       }
     }
   },
-  "theme": "dark-ansi",
-  "enabledPlugins": {
-    "pstack@cursor-plugins": true
-  }
+  "theme": "dark-ansi"
 }

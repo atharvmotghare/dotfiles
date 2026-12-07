@@ -1,14 +1,17 @@
 { config, pkgs, user, ... }:
 
 let
-  dotfiles = "${config.home.homeDirectory}/.dotfiles";
+  home = config.home.homeDirectory;
+  dotfiles = "${home}/.dotfiles";
+  pnpmHome = "${home}/Library/pnpm";
+  brewPrefix = if pkgs.stdenv.hostPlatform.isAarch64 then "/opt/homebrew" else "/usr/local";
 in
 
 {
   home.username = user;
   home.homeDirectory = "/Users/${user}";
   home.stateVersion = "24.11";
-  home.packages = with pkgs; [
+  home.packages = (with pkgs; [
     # cli i use constantly
     ripgrep   # fast search
     fd        # fast find
@@ -16,12 +19,24 @@ in
     jq        # json on the command line
     lazygit
     neovim
+    pnpm
     topgrade  # preview updates with topgrade --dry-run
     # the font everything renders in
     nerd-fonts.hack
-  ];
+  ]) ++ import ./packages/agent-tools.nix { inherit pkgs; };
   fonts.fontconfig.enable = true;
-  home.sessionVariables.EDITOR = "nvim";
+  home.sessionVariables = {
+    EDITOR = "nvim";
+    NPM_CONFIG_PREFIX = "${home}/.local"; # user-owned npm globals, not the Nix store
+    NODE_EXTRA_CA_CERTS = "/etc/ssl/cert.pem";
+    PNPM_HOME = pnpmHome;
+  };
+  home.sessionPath = [
+    "${brewPrefix}/opt/node@24/bin" # node@24 is keg-only, but supplies node/npm/npx
+    "${home}/.local/bin"
+    "${pnpmHome}/bin"
+    pnpmHome
+  ];
 
   programs.zsh = {
     enable = true;
@@ -59,8 +74,11 @@ in
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.config/wezterm";
   home.file.".config/nvim".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.config/nvim";
-  home.file.".config/herdr".source =
-    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.config/herdr";
+  # Link the config file, not Herdr's directory of logs, sockets and session state.
+  home.file.".config/herdr/config.toml".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.config/herdr/config.toml";
+  home.file.".config/topgrade.toml".source =
+    config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.config/topgrade.toml";
   home.file.".claude/settings.json".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.claude/settings.json";
 
