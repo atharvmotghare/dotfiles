@@ -34,12 +34,21 @@
     onActivation.cleanup = "zap";  # remove anything not listed here
     onActivation.autoUpdate = true;
     onActivation.extraFlags = [ "--force" ];
-    brews = [
+ 
+  taps = [
+    "kunchenguid/tap"
+  ];
+
+ brews = [
       "herdr"
     ];
     casks = [
       "wezterm"
       "claude-code"
+      "zen"
+      "codex"
+      "zed"
+"kunchenguid/tap/pi-launcher"
     ];
   };
 }
