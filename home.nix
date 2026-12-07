@@ -87,6 +87,8 @@ in
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.pi/agent/themes";
   home.file.".pi/agent/extensions".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.pi/agent/extensions";
+  # Only own this subtree, not Pi's skills directory or the shared ~/.agents/skills.
+  home.file.".pi/agent/skills/pstack".source = import ./packages/pi-pstack.nix { inherit pkgs; };
   home.file.".pi/agent/models.json".source =
     config.lib.file.mkOutOfStoreSymlink "${dotfiles}/home/.pi/agent/models.json";
   home.file.".pi/agent/settings.json".source =

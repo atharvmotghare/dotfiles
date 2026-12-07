@@ -27,7 +27,8 @@ Running the switch builds:
 - Homebrew: WezTerm, Claude Code, Zen, Codex, Zed, WhatsApp, Telegram, Discord, Pi Launcher, Herdr, `gh` and Node 24/npm
 - Nix user packages: ripgrep, fd, fzf, jq, lazygit, Neovim, Hack Nerd Font, pnpm, Topgrade, Treehouse and no-mistakes
 - User npm tools: gh-axi, chrome-devtools-axi, tasks-axi, quota-axi, lavish-axi, Backpass and acpx
-- Global agent skills: diagnosing-bugs, tdd, code-review, grill-with-docs, handoff, Vision and Kun; Claude Code also gets pstack
+- Global agent skills: diagnosing-bugs, tdd, code-review, grill-with-docs, handoff, Vision and Kun
+- pstack: the native plugin in Claude Code and a [pinned skill subset in Pi](#pstack-in-pi)
 - Shell (zsh, aliases, starship prompt)
 - Editor (Neovim config with the rose-pine moon theme)
 - Terminal (WezTerm config with the rose-pine moon theme and dimmed unfocused windows)
@@ -64,8 +65,8 @@ Change the host label or CPU architecture if needed, and read the Homebrew clean
    This has to happen before the first build, because `home.nix` points at config files through `~/.dotfiles`.
 3. Checks the `user` configured in `flake.nix` against your actual macOS username, and offers to fix it for you if they differ.
 4. Runs the first `darwin-rebuild switch`.
-   It fetches the `darwin-rebuild` tool from the nix-darwin 26.05 release branch, then applies this repo's locked flake config.
-5. As the login user (not root), installs the npm tools and global skills, and registers pstack from Cursor's public Claude marketplace.
+   It fetches the `darwin-rebuild` tool from the nix-darwin 26.05 release branch, then applies this repo's locked flake config, including the Pi pstack skills.
+5. As the login user (not root), installs the npm tools and global skills, and installs the native Claude Code pstack plugin from Cursor's public marketplace.
 
 Open a new login shell afterward so the managed paths take effect. If only the last step fails, retry it from that shell with `bash scripts/setup-agent-tools.sh`; there's no need to switch again. npm globals live under `~/.local`, and the skills installer maintains its own lock and agent links under your home directory.
 
@@ -74,7 +75,7 @@ Open a new login shell afterward so the managed paths take effect. If only the l
 - Enroll a fingerprint in macOS System Settings before using Touch ID with `sudo`.
 - Run `gh auth login` for GitHub (`gh-axi` uses `gh`'s session). Sign in to Claude Code, Codex, Pi Launcher and the desktop apps you use. Pi model settings do not supply any credentials; use Pi's sign-in or your provider's credential setup.
 - For local `chrome-devtools-axi` browsing, provide a compatible Chrome binary (Chrome or Chrome for Testing), or configure a DevTools endpoint yourself. Zen is the daily browser, not a substitute for Chrome in this tool. Backpass/acpx use the authenticated agent of your choice; quota-axi reads supported providers' local sessions.
-- Skills files are shared with Codex/Pi and linked for Claude Code. Claude-specific frontmatter such as `context: fork` and hooks don't automatically work in other agents. pstack is installed for Claude Code only, not for Codex or Pi. For Herdr's optional agent-state hooks, use its [agent integration setup](https://herdr.dev/agent-guide.md); this repo doesn't carry generated hooks.
+- The global skills installed in step 5 are shared with Codex/Pi and linked for Claude Code. Claude-specific frontmatter such as `context: fork` and hooks don't automatically work in other agents. Pi's separate pstack subset is not installed into Codex. For Herdr's optional agent-state hooks, use its [agent integration setup](https://herdr.dev/agent-guide.md); this repo doesn't carry generated hooks.
 - Treehouse and no-mistakes are installed as checksummed Nix packages. Bootstrap doesn't allocate worktrees, configure validation runners or start a no-mistakes daemon. Set up the latter only where wanted using the [no-mistakes docs](https://kunchenguid.github.io/no-mistakes/start-here/installation/). After a Nix no-mistakes upgrade, restart its daemon separately when idle.
 
 On an existing Mac, back up and reconcile a pre-existing `~/.dotfiles` directory and any Home Manager link conflicts (notably `~/.config/topgrade.toml` and `~/.claude/settings.json`) before switching. If upgrading from the old `~/.config/herdr` directory symlink, back up its contents, unlink the old symlink and restore runtime files locally into the real directory, leaving `config.toml` for Home Manager. Don't copy credentials, package caches, plugin state or session files into this repo.
@@ -88,7 +89,7 @@ nix flake check --no-build
 nix build .#darwinConfigurations.mac.system --dry-run
 ```
 
-If you renamed the host label in "Make it yours", substitute your label for `mac` in these commands. Run `bash tests/pi-calm.test.sh` and `bash tests/fresh-mac.test.sh` (requires Nix, `jq` and Topgrade) for the repository's regression checks. These checks don't activate macOS settings or sign into any accounts.
+If you renamed the host label in "Make it yours", substitute your label for `mac` in these commands. Run `bash tests/pi-calm.test.sh` and `bash tests/fresh-mac.test.sh` (requires Nix, `jq` and Topgrade) for the repository's regression checks. The fresh-Mac check builds the pinned pstack subtree and uses the Pi Launcher engine, or standalone Pi, to exercise a skill in a temporary home with an offline test provider. These checks don't activate macOS settings or sign into any accounts.
 
 ## Daily use
 
@@ -100,7 +101,7 @@ Edit the config files in place, then apply:
 
 No separate build-and-copy step.
 
-Use `topgrade --dry-run` to preview updates, then `topgrade` to apply them. The managed config leaves native steps such as Homebrew, npm, Nix and installed global skills enabled. It updates pstack only (not Claude's built-ins) and Pi's global extensions without approving project-local files. The pnpm step supplies the macOS CA bundle and adds both `~/Library/pnpm` and its `bin` directory to `PATH`; TLS verification remains enabled. Git repository pulls are manual, including pulls of these dotfiles. Topgrade doesn't advance this repo's flake lock or replace its pinned Treehouse/no-mistakes releases.
+Use `topgrade --dry-run` to preview updates, then `topgrade` to apply them. The managed config leaves native steps such as Homebrew, npm, Nix and installed global skills enabled. It updates Claude Code's native pstack plugin (not Claude's built-ins) and Pi's global extensions without approving project-local files. Pi's pstack skills change only when you [refresh their pins and rebuild](#pstack-in-pi). The pnpm step supplies the macOS CA bundle and adds both `~/Library/pnpm` and its `bin` directory to `PATH`; TLS verification remains enabled. Git repository pulls are manual, including pulls of these dotfiles. Topgrade doesn't advance this repo's flake lock or replace its pinned Treehouse/no-mistakes releases.
 
 ## Make it yours
 
@@ -150,6 +151,7 @@ If you don't use it, just remove it from `brews` in your copy.
 - `configuration.nix` - system-level config: macOS defaults, Homebrew.
 - `home.nix` - user-level config: shell, packages, prompt, and the symlinks described below.
 - `packages/agent-tools.nix` - checksummed Nix packages for the Treehouse and no-mistakes releases.
+- `packages/pi-pstack.nix` - checksummed, namespaced pstack skills for Pi.
 - `scripts/setup-agent-tools.sh` - unprivileged npm, skills and Claude plugin setup called by `bootstrap.sh`.
 - `rebuild.sh` - re-applies the config after the first switch.
   Run this every time you make a change.
@@ -170,6 +172,23 @@ npm install -g --ignore-scripts @earendil-works/pi-coding-agent
 ```
 
 Home Manager owns exactly two repository-authored Pi directories: `~/.pi/agent/themes` and `~/.pi/agent/extensions`. It also links `models.json` and `settings.json` as individual files. The local extension directory is for public, repository-authored extensions only - third-party package code never belongs there. Run `/reload` after editing a local extension or other Pi resources. The terminal-title extension shows a spinner while Pi is working, then a completion mark with the session name or current directory. The `rose-pine-moon` theme was authored clean-room from the public [Rosé Pine Moon palette](https://rosepinetheme.com/palette) and Pi's [public theme schema](https://raw.githubusercontent.com/earendil-works/pi/main/packages/coding-agent/src/modes/interactive/theme/theme-schema.json), not from a private or live theme file.
+
+### pstack in Pi
+
+Pi Launcher discovers these [upstream pstack](https://github.com/cursor/plugins/tree/main/pstack) Agent Skills after the first switch. Pick a command from Pi's `/skill:` menu or enter it directly:
+
+| Command | Use it to |
+| --- | --- |
+| `/skill:pstack-in-your-own-words` | Restate your goal before work starts. |
+| `/skill:pstack-sharpen Make a report about slow CSV imports.` | Get a better prompt without doing the task. |
+| `/skill:pstack-unslop` | Revise prose without changing its meaning. |
+| `/skill:pstack-why` | Explain a decision from Git history and, if needed, forge discussions. Access to those discussions depends on your GitHub login. |
+
+Home Manager links only `~/.pi/agent/skills/pstack/`. It changes each upstream skill's frontmatter name to `pstack-*` to avoid collisions; the workflow text stays upstream. The shared `~/.agents/skills` directory and Pi's other skills are untouched. No setup command, new extension, or model routing config is needed.
+
+This is a subset, not a port of the plugin. Upstream ships a [Claude Code adapter](https://github.com/cursor/plugins/tree/main/harness/pstack) but no Pi adapter. Pi's native skills do not provide pstack's `Task` subagents or per-role model routing. The full `poteto-mode` also calls `/deslop`, `control-cli`, and `control-ui` from Cursor Team Kit. Those playbooks, `setup-pstack`, and pstack's duplicate `tdd` are not installed in Pi. Use the native plugin in Claude Code (`/pstack:poteto-mode`, `/pstack:setup-pstack`); Cursor-specific features such as Bugbot, cloud agents, and Benny automations still require Cursor where supported.
+
+To refresh the Pi subset, review the selected `SKILL.md` files and any new dependencies at a new `cursor/plugins` commit. Update `rev` and the matching hashes in `packages/pi-pstack.nix` (run `nix store prefetch-file --json <raw-file-URL>` for each selected file and `LICENSE`). Run `bash tests/fresh-mac.test.sh`, then `./rebuild.sh` and `/reload` in Pi. Topgrade does not advance these reviewed pins.
 
 ### Pi Calm
 
