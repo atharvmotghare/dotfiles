@@ -16,6 +16,7 @@ in
     jq        # json on the command line
     lazygit
     neovim
+    topgrade  # preview updates with topgrade --dry-run
     # the font everything renders in
     nerd-fonts.hack
   ];
