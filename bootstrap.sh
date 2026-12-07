@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Takes a fresh Mac from nothing to a built nix-darwin config.
-# Run this once. After it finishes, use ./rebuild.sh for every later change.
+# Takes a fresh Mac from nothing to a built nix-darwin config and agent tools.
+# Run this once as the login user. Use ./rebuild.sh for later config changes.
 set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -60,4 +60,12 @@ sudo "$NIX_BIN" run github:nix-darwin/nix-darwin/nix-darwin-26.05#darwin-rebuild
 # If this still fails with "nix: command not found", open a new terminal
 # (Determinate adds nix to new shells' PATH) and re-run ./bootstrap.sh.
 
-echo "==> Done. Use ./rebuild.sh for future changes."
+echo "==> Step 5: user CLI tools, skills and pstack"
+# The current shell predates the switch, so include the newly installed tools
+# explicitly. node@24 is keg-only; don't accidentally use a different Node.
+BREW_PREFIX=/opt/homebrew
+if [ "$(uname -m)" = x86_64 ]; then BREW_PREFIX=/usr/local; fi
+PATH="$BREW_PREFIX/opt/node@24/bin:$BREW_PREFIX/bin:/etc/profiles/per-user/$REAL_USER/bin:$PATH" \
+  bash "$DIR/scripts/setup-agent-tools.sh"
+
+echo "==> Done. Open a new terminal for the new PATH. Use ./rebuild.sh for future changes."

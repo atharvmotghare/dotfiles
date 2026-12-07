@@ -10,40 +10,42 @@
 
 Watch the walkthrough: https://youtu.be/5N-okeDdIuI
 
-My personal Mac setup, managed with nix-darwin and home-manager.
-One repo, one command, and a fresh Mac ends up configured the same way every time.
+Atharv's personal Mac setup, based on Kun's dotfiles and managed with nix-darwin and Home Manager.
+One bootstrap command installs the setup on a fresh Apple Silicon Mac; account sign-ins are interactive.
 
 ## Contributing / Using This Repo
 
 These are my personal dotfiles, shared publicly so people can read them, learn from them, and fork them freely.
-Feature requests and pull requests are not accepted here, and PRs are auto-closed.
+Feature requests aren't accepted. The workflow closes pull requests from anyone other than the repository owner.
 If you find a bug, please open a GitHub Issue using the bug report template.
 
 ## What you get
 
 Running the switch builds:
 
-- System settings (dark mode, key repeat, dock, Finder, trackpad)
-- Homebrew apps (casks and CLI tools)
-- Nix user packages (ripgrep, fd, fzf, jq, lazygit, Neovim, Hack Nerd Font)
+- System settings: Touch ID for `sudo`, dark mode, key repeat, dock, Finder and trackpad
+- Homebrew: WezTerm, Claude Code, Zen, Codex, Zed, WhatsApp, Telegram, Discord, Pi Launcher, Herdr, `gh` and Node 24/npm
+- Nix user packages: ripgrep, fd, fzf, jq, lazygit, Neovim, Hack Nerd Font, pnpm, Topgrade, Treehouse and no-mistakes
+- User npm tools: gh-axi, chrome-devtools-axi, tasks-axi, quota-axi, lavish-axi, Backpass and acpx
+- Global agent skills: diagnosing-bugs, tdd, code-review, grill-with-docs, handoff, Vision and Kun; Claude Code also gets pstack
 - Shell (zsh, aliases, starship prompt)
 - Editor (Neovim config with the rose-pine moon theme)
 - Terminal (WezTerm config with the rose-pine moon theme and dimmed unfocused windows)
 - Agent configs (Claude, Codex, opencode all share one AGENTS.md)
-- Optional Pi theme and local extensions, generic UI settings and model overrides, plus two deliberately pinned third-party Pi packages
+- Pi theme, local extensions, UI and model settings, plus two deliberately pinned third-party Pi packages
 
 ## Prerequisites
 
-- Apple Silicon Mac, by default.
-- Intel Mac: change one line.
-  In `configuration.nix`, set `nixpkgs.hostPlatform = "x86_64-darwin";` (the comment right there tells you the same thing).
+- Apple Silicon Mac, administrator access and a network connection.
+- If `git` prompts for Apple's Command Line Tools, install them with `xcode-select --install`, then retry the clone.
+- Intel is not the target of this setup. Its `hostPlatform` would need to change in `configuration.nix`, and the locked Nix inputs and app availability would need to be checked separately.
 
 ## Fresh-machine setup
 
 On a brand new Mac, from a bare clone of this repo:
 
 ```sh
-git clone https://github.com/kunchenguid/dotfiles.git
+git clone https://github.com/atharvmotghare/dotfiles.git
 cd dotfiles
 ```
 
@@ -55,7 +57,7 @@ Change the host label or CPU architecture if needed, and read the Homebrew clean
 ./bootstrap.sh
 ```
 
-`bootstrap.sh` does four things, in order:
+`bootstrap.sh` does five things, in order:
 
 1. Installs Determinate Nix, if it isn't already installed.
 2. Symlinks this repo to `~/.dotfiles`.
@@ -63,8 +65,19 @@ Change the host label or CPU architecture if needed, and read the Homebrew clean
 3. Checks the `user` configured in `flake.nix` against your actual macOS username, and offers to fix it for you if they differ.
 4. Runs the first `darwin-rebuild switch`.
    It fetches the `darwin-rebuild` tool from the nix-darwin 26.05 release branch, then applies this repo's locked flake config.
+5. As the login user (not root), installs the npm tools and global skills, and registers pstack from Cursor's public Claude marketplace.
 
-After that, `darwin-rebuild` exists and you're on the normal workflow below.
+Open a new login shell afterward so the managed paths take effect. If only the last step fails, retry it from that shell with `bash scripts/setup-agent-tools.sh`; there's no need to switch again. npm globals live under `~/.local`, and the skills installer maintains its own lock and agent links under your home directory.
+
+**Finish interactively:**
+
+- Enroll a fingerprint in macOS System Settings before using Touch ID with `sudo`.
+- Run `gh auth login` for GitHub (`gh-axi` uses `gh`'s session). Sign in to Claude Code, Codex, Pi Launcher and the desktop apps you use. Pi model settings do not supply any credentials; use Pi's sign-in or your provider's credential setup.
+- For local `chrome-devtools-axi` browsing, provide a compatible Chrome binary (Chrome or Chrome for Testing), or configure a DevTools endpoint yourself. Zen is the daily browser, not a substitute for Chrome in this tool. Backpass/acpx use the authenticated agent of your choice; quota-axi reads supported providers' local sessions.
+- Skills files are shared with Codex/Pi and linked for Claude Code. Claude-specific frontmatter such as `context: fork` and hooks don't automatically work in other agents. pstack is installed for Claude Code only, not for Codex or Pi. For Herdr's optional agent-state hooks, use its [agent integration setup](https://herdr.dev/agent-guide.md); this repo doesn't carry generated hooks.
+- Treehouse and no-mistakes are installed as checksummed Nix packages. Bootstrap doesn't allocate worktrees, configure validation runners or start a no-mistakes daemon. Set up the latter only where wanted using the [no-mistakes docs](https://kunchenguid.github.io/no-mistakes/start-here/installation/). After a Nix no-mistakes upgrade, restart its daemon separately when idle.
+
+On an existing Mac, back up and reconcile a pre-existing `~/.dotfiles` directory and any Home Manager link conflicts (notably `~/.config/topgrade.toml` and `~/.claude/settings.json`) before switching. If upgrading from the old `~/.config/herdr` directory symlink, back up its contents, unlink the old symlink and restore runtime files locally into the real directory, leaving `config.toml` for Home Manager. Don't copy credentials, package caches, plugin state or session files into this repo.
 
 ### Validate without applying
 
@@ -75,7 +88,7 @@ nix flake check --no-build
 nix build .#darwinConfigurations.mac.system --dry-run
 ```
 
-If you renamed the host label in "Make it yours", substitute your label for `mac` in these commands.
+If you renamed the host label in "Make it yours", substitute your label for `mac` in these commands. Run `bash tests/pi-calm.test.sh` and `bash tests/fresh-mac.test.sh` (requires Nix, `jq` and Topgrade) for the repository's regression checks. These checks don't activate macOS settings or sign into any accounts.
 
 ## Daily use
 
@@ -85,15 +98,16 @@ Edit the config files in place, then apply:
 ./rebuild.sh
 ```
 
-That's it.
 No separate build-and-copy step.
+
+Use `topgrade --dry-run` to preview updates, then `topgrade` to apply them. The managed config leaves native steps such as Homebrew, npm, Nix and installed global skills enabled. It updates pstack only (not Claude's built-ins) and Pi's global extensions without approving project-local files. The pnpm step supplies the macOS CA bundle and adds both `~/Library/pnpm` and its `bin` directory to `PATH`; TLS verification remains enabled. Git repository pulls are manual, including pulls of these dotfiles. Topgrade doesn't advance this repo's flake lock or replace its pinned Treehouse/no-mistakes releases.
 
 ## Make it yours
 
 This repo is mine.
 If you clone it, review these before you run `bootstrap.sh`:
 
-- **Username**: run `./bootstrap.sh` (it detects your macOS username and offers to set it) OR change the single `user = "kunchen"` line in `flake.nix`.
+- **Username**: run `./bootstrap.sh` (it detects your macOS username and offers to set it) OR change the single `user = "atharvmotghare"` line in `flake.nix`.
   Everything else (`configuration.nix`, `home.nix`, home directory paths) is threaded from that one variable.
 - **Host label** `"mac"`, in three places: `flake.nix` (the `darwinConfigurations."mac"` name), `rebuild.sh:5` (the `#mac` at the end of the flake reference), and `bootstrap.sh`'s first-switch command (also `#mac`).
   All three have to match.
@@ -135,6 +149,8 @@ If you don't use it, just remove it from `brews` in your copy.
   Wires up nixpkgs, nix-darwin, home-manager, and nix-homebrew, and declares the `mac` machine.
 - `configuration.nix` - system-level config: macOS defaults, Homebrew.
 - `home.nix` - user-level config: shell, packages, prompt, and the symlinks described below.
+- `packages/agent-tools.nix` - checksummed Nix packages for the Treehouse and no-mistakes releases.
+- `scripts/setup-agent-tools.sh` - unprivileged npm, skills and Claude plugin setup called by `bootstrap.sh`.
 - `rebuild.sh` - re-applies the config after the first switch.
   Run this every time you make a change.
 - `home/` - the actual config files that get symlinked into place; the sections below explain the shared symlink model and Pi's narrower selective setup.
@@ -145,18 +161,12 @@ The files under `home/` are the real files - editing them here is editing your l
 `home.nix` uses `mkOutOfStoreSymlink` to point paths like `~/.config/nvim` straight at `home/.config/nvim` in this repo, so the two never drift out of sync.
 You only run `./rebuild.sh` when you change something that isn't just a symlinked file, like a package list or a system default.
 
-## Optional Pi configuration
+## Pi configuration
 
-Pi is an opt-in CLI, not a dependency this repository vendors. Install it from its owner with the [official Pi instructions](https://pi.dev), for example:
+Homebrew installs [Pi Launcher](https://github.com/kunchenguid/homebrew-tap). The standalone `pi` CLI is optional; follow the [official Pi instructions](https://pi.dev) if you prefer to use it, for example:
 
 ```sh
 npm install -g --ignore-scripts @earendil-works/pi-coding-agent
-```
-
-[Pi Launcher](https://github.com/kunchenguid/homebrew-tap) is also optional and installed from its owner, not declared by this config:
-
-```sh
-brew install --cask kunchenguid/tap/pi-launcher
 ```
 
 Home Manager owns exactly two repository-authored Pi directories: `~/.pi/agent/themes` and `~/.pi/agent/extensions`. It also links `models.json` and `settings.json` as individual files. The local extension directory is for public, repository-authored extensions only - third-party package code never belongs there. Run `/reload` after editing a local extension or other Pi resources. The terminal-title extension shows a spinner while Pi is working, then a completion mark with the session name or current directory. The `rose-pine-moon` theme was authored clean-room from the public [Rosé Pine Moon palette](https://rosepinetheme.com/palette) and Pi's [public theme schema](https://raw.githubusercontent.com/earendil-works/pi/main/packages/coding-agent/src/modes/interactive/theme/theme-schema.json), not from a private or live theme file.
@@ -178,7 +188,7 @@ The versions are immutable pins, so Pi does not move them during package updates
 
 Both packages execute with your full user permissions and must be trusted like any other executable code.
 
-Home Manager deliberately does not manage `~/.pi/agent` itself, or Pi authentication, sessions, trust decisions, caches, npm/git package trees, or any other runtime state. The model overrides contain no credentials or endpoint settings, do not choose a default model, and only take effect after you authenticate Pi yourself. This remains an additive post-video layer: it does not install Pi, a launcher, or package source code into this repository.
+Home Manager deliberately does not manage `~/.pi/agent` itself, or Pi authentication, sessions, trust decisions, caches, npm/git package trees, or any other runtime state. The model overrides contain no credentials or endpoint settings, do not choose a default model, and only take effect after you authenticate Pi yourself. Neither the launcher nor any downloaded Pi package source code is vendored in this repository.
 
 ## Notes
 

@@ -11,6 +11,8 @@
   users.users.${user} = {
     home = "/Users/${user}";
   };
+  security.pam.services.sudo_local.touchIdAuth = true;
+
   system.stateVersion = 6;
   system.defaults = {
     NSGlobalDomain = {
@@ -34,13 +36,12 @@
     onActivation.cleanup = "zap";  # remove anything not listed here
     onActivation.autoUpdate = true;
     onActivation.extraFlags = [ "--force" ];
- 
-  taps = [
-    "kunchenguid/tap"
-  ];
 
- brews = [
+    taps = [ "kunchenguid/tap" ];
+    brews = [
+      "gh"
       "herdr"
+      "node@24" # keg-only; see the opt path in home.nix
     ];
     casks = [
       "wezterm"
@@ -48,7 +49,10 @@
       "zen"
       "codex"
       "zed"
-"kunchenguid/tap/pi-launcher"
+      "whatsapp"
+      "telegram"
+      "discord"
+      "kunchenguid/tap/pi-launcher"
     ];
   };
 }

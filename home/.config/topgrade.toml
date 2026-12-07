@@ -1,0 +1,25 @@
+[misc]
+# Homebrew handles Claude Code itself. Don't update its built-in plugins, pull
+# any Git repos, or run a standalone Pi self-update. Keep the native brew, npm,
+# Nix and global skills steps enabled.
+disable = ["claude_code", "git_repos", "pi", "pnpm"]
+
+[commands]
+"pnpm globals" = '''
+cd "$HOME" &&
+export NODE_EXTRA_CA_CERTS=/etc/ssl/cert.pem PNPM_HOME="${PNPM_HOME:-$HOME/Library/pnpm}" &&
+export PATH="$PNPM_HOME/bin:$PNPM_HOME:$PATH" &&
+pnpm update --global
+'''
+"Claude Code pstack" = 'cd "$HOME" && claude plugin marketplace update cursor-plugins && claude plugin update pstack@cursor-plugins --scope user'
+"Pi global extensions" = '''
+cd "$HOME" || exit 1
+launcher_pi="/Applications/Pi Launcher.app/Contents/Resources/pi/pi"
+if [ -x "$launcher_pi" ]; then
+  exec "$launcher_pi" update --extensions --no-approve
+elif command -v pi >/dev/null 2>&1; then
+  exec pi update --extensions --no-approve
+else
+  echo 'Pi Launcher and standalone Pi not found; skipping extension updates.'
+fi
+'''
